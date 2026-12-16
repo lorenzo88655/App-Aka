@@ -14,6 +14,7 @@
 <link rel="icon" href="icon-192.png">
 <title>Росток</title>
 <style>:root{--accent:#2f8f6b;--accent-ink:#fff;--bg:#eef8f2;--card:#ffffff;--ink:#1d352b;--muted:#6b857a;--line:rgba(30,80,60,.1);--soft:rgba(47,143,107,.12);--hero:linear-gradient(135deg,#2f8f6b,#7fd1ae);--hero-ink:#fff;--r:22px;--fs:16px;--warn:#c9782b;--bad:#c4554d;--ok:#2f8f6b}
+main,#sheet,header h1,.bubble,.chip,.tile,#toast{overflow-wrap:anywhere}
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
 html{font-size:var(--fs);-webkit-text-size-adjust:100%}
 body{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Rounded","Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink);line-height:1.4;min-height:100vh;min-height:100dvh;overflow-x:hidden}
@@ -129,7 +130,7 @@ button.tiny{display:block;margin:20px auto 0;font-size:.72rem;color:var(--muted)
 <div id="toast" role="status"></div>
 <script>
 /* ===== Расчёты: даты, деньги, прогнозы. Без DOM. ===== */
-const APP_VERSION = 'v5 · 15.12 22:09';
+const APP_VERSION = 'v5 · 16.12 06:09';
 const pad = n => String(n).padStart(2, '0');
 const iso = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
 const parseD = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d, 12); };
@@ -628,7 +629,7 @@ const fmt = n => (n < 0 ? '−' : '') + Math.abs(Math.round(n)).toString().repla
 const money = n => `<span class="${S.settings.hideAmounts ? 'blur' : ''}">${fmt(n)}</span>`;
 const MONTHS = ['январь', 'февраль', 'март', 'апрель', 'май', 'июнь', 'июль', 'август', 'сентябрь', 'октябрь', 'ноябрь', 'декабрь'];
 const MON_G = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'];
-const dm = d => +d.slice(8) + ' ' + MON_G[+d.slice(5, 7) - 1];
+const dm = d => d ? +d.slice(8) + ' ' + MON_G[+d.slice(5, 7) - 1] : '';
 const mName = m => MONTHS[+m.slice(5) - 1] + (m.slice(0, 4) !== today().slice(0, 4) ? ' ' + m.slice(0, 4) : '');
 const cap = s => s[0].toUpperCase() + s.slice(1);
 const plural = (n, a, b, c) => { const x = Math.abs(n) % 100, y = x % 10; return x > 10 && x < 20 ? c : y === 1 ? a : y > 1 && y < 5 ? b : c; };
@@ -721,7 +722,7 @@ const sheetHead = t => `<h3><span>${t}</span><button class="ib" data-act="close"
 let formCfg = null;
 function openForm(cfg) {
   formCfg = cfg;
-  const html = sheetHead(cfg.title) + (cfg.note ? `<p class="muted">${cfg.note}</p>` : '') + cfg.fields.map(f => {
+  const html = sheetHead(esc(cfg.title)) + (cfg.note ? `<p class="muted">${cfg.note}</p>` : '') + cfg.fields.map(f => {
     if (f.type === 'select') return `<label class="f">${f.label}<select name="${f.k}">${f.options.map(([v, l]) => `<option value="${v}" ${String(v) === String(f.value) ? 'selected' : ''}>${l}</option>`).join('')}</select></label>`;
     if (f.type === 'date') return `<label class="f">${f.label}<input type="date" name="${f.k}" value="${f.value || ''}"></label>`;
     return `<label class="f">${f.label}<input type="text" name="${f.k}" ${f.type === 'num' ? 'inputmode="decimal"' : ''} value="${esc(f.value == null ? '' : f.value)}" placeholder="${esc(f.ph || '')}" autocomplete="off"></label>`;
@@ -732,7 +733,7 @@ function formValues() {
   const o = {};
   for (const f of formCfg.fields) {
     const el = document.querySelector(`#sheet [name="${f.k}"]`);
-    o[f.k] = f.type === 'num' ? Math.max(0, num(el.value)) : el.value.trim();
+    o[f.k] = f.type === 'num' ? Math.min(1e8, Math.max(0, num(el.value))) : el.value.trim().slice(0, 120);
     if (f.req && !el.value.trim()) { toast('Заполни поле «' + f.label + '» 🌱'); el.focus(); return null; }
   }
   return o;
@@ -972,7 +973,7 @@ function advice(q) {
     if (x.rest >= 0) s += `4️⃣ Тебе — ${fmt(x.rest)}. Хорошая идея: половину сразу в копилку, а вторую потратить на радость, без вины 💚`;
     else {
       const big = x.pay.slice().sort((a, b) => b.amount - a.amount)[0];
-      s += `4️⃣ Тебе — пока 0. Не хватает ${fmt(-x.rest)}, и это не страшно: новое не берём до следующего прихода` + (big ? `, а «${big.name}» (${fmt(big.amount)}) можно попробовать сдвинуть` : '') + `. Ещё помогут ${Math.ceil(-x.rest / (h * rate))} доп. смен(ы).`;
+      s += `4️⃣ Тебе — пока 0. Не хватает ${fmt(-x.rest)}, и это не страшно: новое не берём до следующего прихода` + (big ? `, а «${big.name}» (${fmt(big.amount)}) можно попробовать сдвинуть` : '') + `. Ещё помогут ${Math.ceil(-x.rest / Math.max(1, h * rate))} доп. смен(ы).`;
     }
     return s;
   }
@@ -995,7 +996,7 @@ function advice(q) {
     const low = cashflow(S).slice(0, 45).reduce((a, f) => f.bal < a.bal ? f : a);
     if (low.bal < 0) {
       const big = open.concat(openItems(S, addMonth(m, 1)).filter(x => monthOf(x.date) !== m)).filter(x => x.date <= low.date).sort((a, b) => b.amount - a.amount)[0];
-      s += `\n\nЗаглядываю вперёд: около ${dm(low.date)} может не хватить ${fmt(-low.bal)}.` + (big ? ` Самое крупное до этого дня — «${big.name}», ${fmt(big.amount)}. Если можно договориться и перенести часть, нажми на этот платёж и поменяй дату.` : '') + ` Или ${Math.ceil(-low.bal / (h * rate))} доп. смен(ы) это закроют.`;
+      s += `\n\nЗаглядываю вперёд: около ${dm(low.date)} может не хватить ${fmt(-low.bal)}.` + (big ? ` Самое крупное до этого дня — «${big.name}», ${fmt(big.amount)}. Если можно договориться и перенести часть, нажми на этот платёж и поменяй дату.` : '') + ` Или ${Math.ceil(-low.bal / Math.max(1, h * rate))} доп. смен(ы) это закроют.`;
     }
     if (late.length) s += `\n\nЕсть хвостики (${late.length} шт.): ${late.slice(0, 3).map(x => x.name).join(', ')}. Оплати или перенеси — и голова станет легче.`;
     return s;
@@ -1019,7 +1020,7 @@ function advice(q) {
     return `Ещё придёт:\n${inc.map(i => `• ${dm(i.date)} — ${i.label}, ≈${fmt(i.expected)}`).join('\n') || '• в этом месяце всё уже пришло'}\n\nЕщё оплатить:\n${open.map(x => `• ${dm(x.date)} — ${x.name}, ${fmt(x.amount)}`).join('\n') || '• ничего, всё закрыто 🎉'}`;
   }
   if (q === 'more') {
-    const one = Math.round(h * rate);
+    const one = Math.max(1, Math.round(h * rate));
     return `Одна смена ${h} ч — это ${fmt(one)}.\n\n` + (p.total ? `2 дополнительные смены в месяц = +${fmt(one * 2)}. Весь долг — это примерно ${Math.ceil(p.total / one)} ${plural(Math.ceil(p.total / one), 'смена', 'смены', 'смен')}. Не надо брать все сразу, береги себя.` : 'Если захочется подработать, эти деньги хорошо уйдут в копилку.') +
       `\n\nЕщё варианты: чаевые отдельной копилкой; продать на Авито то, что не носишь; черенки суккулентов — их правда покупают 🌵`;
   }
@@ -1302,7 +1303,9 @@ function profileForm() {
       { k: 'cushion', label: 'Неприкосновенный запас', type: 'num', value: st.cushion },
       { k: 'dailyLife', label: 'На жизнь в день (потом посчитаю сама)', type: 'num', value: st.dailyLife },
       { k: 'currency', label: 'Значок валюты', value: st.currency }],
+    validate: v => v.rate < 1 ? 'Ставка в час должна быть больше нуля 🌱' : (v.shiftHours && (v.shiftHours < 1 || v.shiftHours > 24)) ? 'Обычная смена: от 1 до 24 часов' : '',
     onSave: v => {
+      v.name = v.name.slice(0, 30); v.currency = (v.currency || '₽').slice(0, 3); v.shiftsPerMonth = Math.min(31, Math.max(1, v.shiftsPerMonth || 15));
       const clamp = x => Math.min(31, Math.max(1, Math.round(x)));
       v.advDay = clamp(v.advDay); v.salDay = clamp(v.salDay); v.salShift = +v.salShift;
       v.patternAnchor = v.patternAnchor || today(); v.shiftHours = v.shiftHours || 12; v.currency = v.currency || '₽';
@@ -1373,7 +1376,7 @@ function markDone(k, on) {
     if (x.wishId) { const w = S.wishes.find(w => w.id === x.wishId); if (w) Object.assign(w, { status: 'bought', boughtDate: today(), boughtPrice: x.amount }); }
   } else {
     mk.prev = mk.done; delete mk.done;
-    if (x.wishId) { const w = S.wishes.find(w => w.id === x.wishId); if (w) w.status = 'planned'; }
+    if (x.wishId) { const w = S.wishes.find(w => w.id === x.wishId); if (w) { w.status = 'planned'; w.plannedDate = w.plannedDate || x.date; } }
   }
 }
 function celebrate(k) {
@@ -1640,7 +1643,7 @@ const ACT = {
   eye: () => { S.settings.hideAmounts = !S.settings.hideAmounts; done(); },
   hideDebts: () => { S.settings.hideDebts = !S.settings.hideDebts; done(); },
   scroll: () => document.getElementById('pays').scrollIntoView({ behavior: 'smooth', block: 'center' }),
-  formSave: () => { const v = formValues(); if (!v) return; const c = formCfg; closeSheet(); c.onSave(v); done(); },
+  formSave: () => { const v = formValues(); if (!v) return; const c = formCfg; if (c.validate) { const err = c.validate(v); if (err) return toast(err); } closeSheet(); c.onSave(v); done(); },
   formDel: () => { const c = formCfg; ask('Точно удалить?', 'Удалить', c.onDelete); },
   yes: () => { const fn = confirmFn; closeSheet(); if (fn) fn(); done(); },
 

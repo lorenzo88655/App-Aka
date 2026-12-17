@@ -120,6 +120,8 @@ button.tiny{display:block;margin:20px auto 0;font-size:.72rem;color:var(--muted)
 .cal .sel{background:var(--accent);color:var(--accent-ink);font-weight:700}
 .cal .real{opacity:.5}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+.nudge{position:relative}.nudge p{padding-right:26px}.nx{position:absolute;top:6px;right:6px;width:30px;height:30px;border:0;border-radius:50%;background:transparent;color:inherit;opacity:.55;font-size:16px;cursor:pointer}.nx:active{background:rgba(0,0,0,.08)}
 </style>
 </head>
 <body>
@@ -130,7 +132,7 @@ button.tiny{display:block;margin:20px auto 0;font-size:.72rem;color:var(--muted)
 <div id="toast" role="status"></div>
 <script>
 /* ===== Расчёты: даты, деньги, прогнозы. Без DOM. ===== */
-const APP_VERSION = 'v5 · 16.12 06:09';
+const APP_VERSION = 'v6 · 17.12 14:10';
 const pad = n => String(n).padStart(2, '0');
 const iso = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
 const parseD = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d, 12); };
@@ -156,7 +158,7 @@ const DEFAULTS = () => ({
     onboarded: false, name: 'Айонка', rate: 250, currency: '₽',
     advDay: 15, advAmount: 30000, salDay: 30, salShift: 0,
     pattern: 'none', patternAnchor: today(), weekDays: [1, 2, 3, 4, 5], shiftHours: 12, shiftsPerMonth: 15,
-    dailyLife: 600, cushion: 3000, tourSeen: false, seenVer: 0, showDebtFree: true, quickOn: true, lettersSeen: {}, planSnooze: '', hideAmounts: false, hideDebts: false, lastBackup: 0,
+    dailyLife: 600, cushion: 3000, tourSeen: false, seenVer: 0, showDebtFree: true, quickOn: true, lettersSeen: {}, planSnooze: '', hideAmounts: false, hideDebts: false, nudgeOff: {}, nudgeHide: {}, lastBackup: 0,
     theme: { preset: 0, grad: 0, accent: '', bg: '', card: '', g1: '', g2: '', angle: 135, dark: false, radius: 22, font: 16, leaves: true, anim: true }
   },
   shifts: {}, recurring: [], plans: [], debts: [], extras: [], pays: {}, marks: {},
@@ -782,40 +784,44 @@ function render() {
 }
 
 /* ---------- напоминалки ---------- */
+const NUDGES = [['whatsnew', '✨ Что нового'], ['tour', '🌱 Экскурсия'], ['plans', '📅 Смены по плану'], ['planAsk', '📅 Запланировать смены'], ['missed', '🗓️ Смена не отмечена'], ['income', '💸 Пришли деньги?'], ['split', '🎉 Разложить деньги'], ['balance', '💰 Остаток на картах'], ['bday', '🎂 Дни рождения'], ['backup', '📦 Бэкап']];
 function nudges() {
   const t = today(), st = S.settings, out = [];
-  const card = (text, btns) => out.push(`<div class="card nudge"><p>${text}</p><div class="btns">${btns}</div></div>`);
+  const card = (kind, text, btns) => {
+    if ((st.nudgeOff || {})[kind] || (st.nudgeHide || {})[kind] === t) return;
+    out.push(`<div class="card nudge"><button class="nx" data-act="nudgeX" data-k="${kind}" aria-label="Скрыть">✕</button><p>${text}</p><div class="btns">${btns}</div></div>`);
+  };
   const chip = (act, label, extra = '') => `<button class="chip" data-act="${act}" ${extra}>${label}</button>`;
   if (ui.update) out.push(`<div class="card nudge" style="background:var(--hero);color:var(--hero-ink)"><p>🌿 Доступна новая версия Ростка. Твои данные останутся на месте.</p><div class="btns"><button class="chip" data-act="update">Обновить</button></div></div>`);
-  if (unseenLog().length && st.tourSeen) card(`✨ После обновления появилось новое: ${unseenLog().length} ${plural(unseenLog().length, 'версия', 'версии', 'версий')}. Покажу коротко, где что искать.`, chip('news', 'Что нового'));
-  if (!st.tourSeen) card('🌱 Хочешь, расскажу за пару минут, как тут всё устроено? Покажу, что за что отвечает и как работать, чтобы было легко.', chip('tour', 'Экскурсия') + chip('tourSkip', 'Потом'));
-  if (!storageOk) card('⚠️ Телефон не даёт сохранять данные. Выключи режим инкогнито и сделай бэкап.', chip('backup', 'Бэкап'));
+  if (unseenLog().length && st.tourSeen) card('whatsnew', `✨ После обновления появилось новое: ${unseenLog().length} ${plural(unseenLog().length, 'версия', 'версии', 'версий')}. Покажу коротко, где что искать.`, chip('news', 'Что нового'));
+  if (!st.tourSeen) card('tour', '🌱 Хочешь, расскажу за пару минут, как тут всё устроено? Покажу, что за что отвечает и как работать, чтобы было легко.', chip('tour', 'Экскурсия') + chip('tourSkip', 'Потом'));
+  if (!storageOk) card('storage', '⚠️ Телефон не даёт сохранять данные. Выключи режим инкогнито и сделай бэкап.', chip('backup', 'Бэкап'));
   const pastPlans = Object.keys(S.shifts).filter(d => d < t && S.shifts[d].plan).sort();
-  if (pastPlans.length) card(pastPlans.length === 1 ? `${dm(pastPlans[0])} по плану была смена ${S.shifts[pastPlans[0]].hours} ч. Всё так?` : `${pastPlans.length} ${plural(pastPlans.length, 'смена', 'смены', 'смен')} по плану уже позади. Всё было, как планировала?`, chip('planOk', 'Да, всё так') + chip('go', 'Поправить', 'data-p="calendar"'));
+  if (pastPlans.length) card('plans', pastPlans.length === 1 ? `${dm(pastPlans[0])} по плану была смена ${S.shifts[pastPlans[0]].hours} ч. Всё так?` : `${pastPlans.length} ${plural(pastPlans.length, 'смена', 'смены', 'смен')} по плану уже позади. Всё было, как планировала?`, chip('planOk', 'Да, всё так') + chip('go', 'Поправить', 'data-p="calendar"'));
   const futPlan = Object.keys(S.shifts).filter(d => d >= t && S.shifts[d].plan);
-  if (!futPlan.some(d => d <= addDays(t, 6)) && st.pattern === 'none' && Object.keys(S.shifts).length >= 3 && (st.planSnooze || '') < t) card('📅 Знаешь смены на ближайшие дни? Запланируй, и я точнее посчитаю зарплату.', chip('planner', 'Запланировать') + chip('planLater', 'Позже'));
+  if (!futPlan.some(d => d <= addDays(t, 6)) && st.pattern === 'none' && Object.keys(S.shifts).length >= 3 && (st.planSnooze || '') < t) card('planAsk', '📅 Знаешь смены на ближайшие дни? Запланируй, и я точнее посчитаю зарплату.', chip('planner', 'Запланировать') + chip('planLater', 'Позже'));
   const missed = missedDays(S);
   const y = addDays(t, -1);
-  if (missed.includes(y)) card(`${nm()}, вчера смена не отмечена. Была?`,
+  if (missed.includes(y)) card('missed', `${nm()}, вчера смена не отмечена. Была?`,
     chip('quick', '10 ч', `data-d="${y}" data-h="10"`) + chip('quick', '12 ч', `data-d="${y}" data-h="12"`) + chip('shift', 'Другое', `data-d="${y}"`) + chip('dayoff', 'Выходной', `data-d="${y}"`));
   const older = missed.filter(d => d !== y);
-  if (older.length) card(`Ещё ${older.length} ${plural(older.length, 'день', 'дня', 'дней')} без отметки. Заполним за минутку?`, chip('go', 'Открыть календарь', 'data-p="calendar"') +
+  if (older.length) card('missed', `Ещё ${older.length} ${plural(older.length, 'день', 'дня', 'дней')} без отметки. Заполним за минутку?`, chip('go', 'Открыть календарь', 'data-p="calendar"') +
     (st.pattern !== 'none' ? chip('fill', 'Всё было по графику') : chip('fillOff', 'Это были выходные')));
   const sp_ = splitPlan(S);
-  if (sp_ && sp_.inc.done && sp_.inc.gotDate && diffDays(sp_.inc.gotDate, t) <= 2) card(`🎉 ${esc(sp_.inc.label)} пришла! Хочешь, разложу деньги по полочкам?`, chip('askgo', 'Разложить', 'data-q="split"'));
+  if (sp_ && sp_.inc.done && sp_.inc.gotDate && diffDays(sp_.inc.gotDate, t) <= 2) card('split', `🎉 ${esc(sp_.inc.label)} пришла! Хочешь, разложу деньги по полочкам?`, chip('askgo', 'Разложить', 'data-q="split"'));
   const wait = allIncomes(S, monthOf(t)).find(i => !i.done && i.date <= t && i.expected > 0);
-  if (wait) card(`💸 ${esc(wait.label)} от ${dm(wait.date)}: пришли деньги? Ждали примерно ${money(wait.expected)}`, chip('got', 'Пришли', `data-k="${wait.key}"`) + chip('notYet', 'Задерживают', `data-k="${wait.key}"`));
+  if (wait) card('income', `💸 ${esc(wait.label)} от ${dm(wait.date)}: пришли деньги? Ждали примерно ${money(wait.expected)}`, chip('got', 'Пришли', `data-k="${wait.key}"`) + chip('notYet', 'Задерживают', `data-k="${wait.key}"`));
   const b = lastBalance(S);
   if (b) {
     const low = cashflow(S).slice(0, 45).reduce((a, f) => f.bal < a.bal ? f : a);
-    if (low.bal < 0) card(`🔎 Вижу заранее: около ${dm(low.date)} может не хватить ${money(-low.bal)}. Время есть — можно перенести платёж или взять смену.`, chip('go', 'Что делать?', 'data-p="advisor"'));
+    if (low.bal < 0) card('warn', `🔎 Вижу заранее: около ${dm(low.date)} может не хватить ${money(-low.bal)}. Время есть — можно перенести платёж или взять смену.`, chip('go', 'Что делать?', 'data-p="advisor"'));
   }
-  if (!b) card('Скажи, сколько денег сейчас на картах и наличкой — и я начну подсказывать, что можно тратить.', chip('balance', 'Указать остаток'));
-  else if (diffDays(b.date, t) >= 7) card(`Остаток не обновляли ${diffDays(b.date, t)} ${plural(diffDays(b.date, t), 'день', 'дня', 'дней')}. Если по моим расчётам всё верно, нажми одну кнопку.`, (balanceNow(S) != null ? chip('balQuick', `Да, примерно ${fmt(Math.max(0, balanceNow(S)))}`) : '') + chip('balance', 'Впишу точно'));
+  if (!b) card('balance', 'Скажи, сколько денег сейчас на картах и наличкой — и я начну подсказывать, что можно тратить.', chip('balance', 'Указать остаток'));
+  else if (diffDays(b.date, t) >= 7) card('balance', `Остаток не обновляли ${diffDays(b.date, t)} ${plural(diffDays(b.date, t), 'день', 'дня', 'дней')}. Если по моим расчётам всё верно, нажми одну кнопку.`, (balanceNow(S) != null ? chip('balQuick', `Да, примерно ${fmt(Math.max(0, balanceNow(S)))}`) : '') + chip('balance', 'Впишу точно'));
   S.birthdays.map(x => ({ x, d: nextBirthday(x) })).filter(o => diffDays(t, o.d) <= 7 && !(S.marks['bd:' + o.x.id + ':' + o.d.slice(0, 4)] || {}).done).forEach(o =>
-    card(`🎂 ${diffDays(t, o.d) ? 'Через ' + diffDays(t, o.d) + ' дн.' : 'Сегодня'} день рождения: ${esc(o.x.name)}${o.x.idea ? ' · идея: ' + esc(o.x.idea) : ''}`, chip('go', 'К планам', 'data-p="plan"')));
+    card('bday', `🎂 ${diffDays(t, o.d) ? 'Через ' + diffDays(t, o.d) + ' дн.' : 'Сегодня'} день рождения: ${esc(o.x.name)}${o.x.idea ? ' · идея: ' + esc(o.x.idea) : ''}`, chip('go', 'К планам', 'data-p="plan"')));
   const since = st.lastBackup ? (Date.now() - st.lastBackup) / 864e5 : diffDays(S.created, t);
-  if (since >= 5) card(`📦 ${st.lastBackup ? 'Бэкап был ' + Math.floor(since) + ' дн. назад' : 'Бэкапа ещё не было'}. Отправь в Telegram за пару секунд, чтобы ничего не потерялось.`, chip('qbackup', 'Быстрый бэкап') + chip('backup', 'Другие способы'));
+  if (since >= 5) card('backup', `📦 ${st.lastBackup ? 'Бэкап был ' + Math.floor(since) + ' дн. назад' : 'Бэкапа ещё не было'}. Отправь в Telegram за пару секунд, чтобы ничего не потерялось.`, chip('qbackup', 'Быстрый бэкап') + chip('backup', 'Другие способы'));
   return out.join('');
 }
 
@@ -1214,6 +1220,9 @@ const LESSONS = [
   { i: '📦', t: 'Бэкап', x: 'Все данные хранятся только на твоём телефоне. Раз в неделю нажимай «Быстрый бэкап» и отправляй в Telegram «Избранное» — если что, всё вернётся.', p: 'settings', s: '[data-act=backup]' },
   { i: '🌱', t: 'Как лучше всего со мной дружить', x: 'Каждый день, 10 секунд: отметить смену. Раз в неделю: обновить остаток и сделать бэкап. В день прихода денег: поставить кружок и нажать «Разложить». Перед покупкой: сначала «Хочу вот это». Остальное я посчитаю сама. Без идеала — главное возвращаться 🤍' }];
 const CHANGELOG = [
+  { id: 6, t: 'Версия 6', items: [
+    { x: 'Плашки на главной можно закрыть крестиком (вернутся завтра) или выключить совсем', w: 'Настройки → «🔔 Подсказки на главной»', p: 'settings' },
+  ] },
   { id: 5, t: 'Версия 5', items: [
     { x: 'Планировщик смен вперёд: зарплата считается точнее', w: 'Смены → «📅 Запланировать смены»', p: 'calendar', s: '[data-act=planner]' },
     { x: 'Остаток в один тап: «Да, примерно так»', w: 'Главная → «На картах сейчас»', p: 'home', s: 'main [data-act=balance]' },
@@ -1274,6 +1283,7 @@ function pSettings() {
       <div class="btns"><button class="btn" data-act="backup">Сделать бэкап</button><button class="btn ghost" data-act="restore">Восстановить</button></div></div>
     <div class="card"><h2>Напоминания iPhone</h2><p class="muted">Само приложение напоминает, когда его открываешь. Чтобы телефон напоминал сам, добавь события в календарь.</p>
       <button class="btn ghost" data-act="ics">Напоминать о смене и бэкапе</button></div>
+    <div class="card"><h2>🔔 Подсказки на главной</h2><p class="muted">Плашки сверху главного экрана. Зелёная галочка — показывать, серая — выключено. Крестик на самой плашке прячет её до завтра.</p><div class="chips">${NUDGES.map(([k, l]) => `<button class="chip ${(st.nudgeOff || {})[k] ? '' : 'on'}" data-act="nudgeFlag" data-k="${k}">${l}</button>`).join('')}</div><button class="btn ghost" data-act="nudgeReset" style="margin-top:8px">Вернуть все скрытые сегодня</button></div>
     <div class="card"><h2>Что показывать на главной</h2><div class="chips"><button class="chip ${st.showDebtFree ? 'on' : ''}" data-act="sflag" data-f="showDebtFree">🌸 Когда закончатся долги</button><button class="chip ${st.quickOn ? 'on' : ''}" data-act="sflag" data-f="quickOn">⚡ Быстрые траты</button></div>
       <button class="btn ghost" data-act="note" style="margin-top:10px">💬 Мне что-то непонятно или не нравится</button></div>
     <div class="card"><h2>Цвет (${PRESETS.length})</h2><div class="swg">${PRESETS.map((x, i) => `<button class="sw ${i === th.preset && !th.accent ? 'on' : ''}" style="background:${x[1]}" data-act="preset" data-i="${i}" aria-label="${x[0]}"></button>`).join('')}</div>
@@ -1619,6 +1629,9 @@ const redraw = () => { save(); render(); if (sheetState) drawSheet(); };
 const ACT = {
   dfree: () => dfSheet(), dfx: el => { ui.dfx = +el.dataset.x; drawSheet(); },
   letter: el => letterSheet(el.dataset.m),
+  nudgeX: el => { const st = S.settings; st.nudgeHide = st.nudgeHide || {}; st.nudgeHide[el.dataset.k] = today(); save(); render(); toast('Спрятала до завтра. Вернуть: Настройки → Подсказки на главной 🌿'); },
+  nudgeFlag: el => { const st = S.settings; st.nudgeOff = st.nudgeOff || {}; st.nudgeOff[el.dataset.k] = !st.nudgeOff[el.dataset.k]; done(); },
+  nudgeReset: () => { S.settings.nudgeHide = {}; done(); toast('Вернула 🌱'); },
   sflag: el => { S.settings[el.dataset.f] = !S.settings[el.dataset.f]; done(); },
   qNew: () => quickForm(), qEdit: el => quickForm(el.dataset.id),
   qRep: el => { const x = S.quick.find(q => q.id === el.dataset.id); if (!x) return; S.quick.push({ id: uid(), ts: stamp(), name: x.name, amount: x.amount, approx: x.approx, date: today() }); done(); toast(`${x.name}: записала ⚡`); },
